@@ -12,25 +12,49 @@ test('guarda todos los campos opcionales como null, incluida la patente vacía',
     assert.equal(headers.has('Authorization'), false)
     assert.equal(typeof init.body, 'string')
     assert.deepEqual(JSON.parse(String(init.body)), {
-      nombre: null, local: null, producto: null, zona: null, patente: null,
+      nombre: null, local: null, producto: null, patente: null, region: null, comuna: null,
     })
     return new Response(null, { status: 201 })
   })
   for (const patente of ['', '   ', ' -- ']) {
-    await api.guardar({ nombre: '  ', local: '', producto: '', zona: '   ', patente })
+    await api.guardar({ nombre: '  ', local: '', producto: '', patente, region: '', comuna: '' })
   }
 })
 
-test('guarda zonas de texto libre sin perder acentos ni enviar región o comuna', async () => {
-  for (const zona of ['norte', 'centro', 'sur', 'Patio 12 / Sector Ñuble']) {
-    const api = createCatastroApi('https://example.supabase.co', 'anon-key', async (_url, init) => {
+test('guarda texto y los identificadores seleccionados de región y comuna', async () => {
+  const api = createCatastroApi('https://example.supabase.co', 'anon-key', async (_url, init) => {
       assert.deepEqual(JSON.parse(String(init?.body)), {
-        nombre: 'José', local: 'Local 12', producto: 'Limón', zona, patente: 'ABCD12',
+        nombre: 'José', local: 'Local 12', producto: 'Limón', patente: 'ABCD12',
+        region: '13', comuna: '13101',
       })
       return new Response(null, { status: 201 })
     })
-    await api.guardar({ nombre: ' José ', local: ' Local 12 ', producto: ' Limón ', zona: ` ${zona} `, patente: 'ABCD12' })
+  await api.guardar({ nombre: ' José ', local: ' Local 12 ', producto: ' Limón ', patente: 'ABCD12', region: '13', comuna: '13101' })
+})
+
+test('carga regiones y comunas existentes desde el RPC de catálogos', async () => {
+  const expected = {
+    regiones: [
+      { id: '13', nombre: 'Región Metropolitana', orden: 13 },
+      { id: '4', nombre: 'Coquimbo', orden: 2 },
+      { id: '1', nombre: 'Tarapacá', orden: 1 },
+    ],
+    comunas: [{ id: '13101', id_region: '13', nombre: 'Santiago' }],
   }
+  const api = createCatastroApi('https://example.supabase.co', 'anon-key', async url => {
+    assert.equal(url, 'https://example.supabase.co/rest/v1/rpc/catastro_productos_catalogos')
+    return Response.json(expected)
+  })
+  assert.deepEqual(await api.catalogos(), {
+    ...expected,
+    regiones: [expected.regiones[2], expected.regiones[1], expected.regiones[0]],
+  })
+})
+
+test('rechaza un catálogo con comuna sin región', async () => {
+  const api = createCatastroApi('https://example.supabase.co', 'anon-key', async () =>
+    Response.json({ regiones: [{ id: '13', nombre: 'Metropolitana' }], comunas: [{ id: '1', nombre: 'Comuna inválida' }] }))
+  await assert.rejects(api.catalogos(), /catálogo.*inválido/)
 })
 
 test('normaliza ambos formatos de patente sin truncar los separadores pegados', async () => {
@@ -44,7 +68,7 @@ test('normaliza ambos formatos de patente sin truncar los separadores pegados', 
       assert.equal(JSON.parse(String(init?.body)).patente, expected)
       return new Response(null, { status: 201 })
     })
-    await api.guardar({ nombre: '', local: '', producto: '', zona: '', patente: input })
+    await api.guardar({ nombre: '', local: '', producto: '', patente: input, region: '', comuna: '' })
   }
 })
 
@@ -54,7 +78,7 @@ test('rechaza patentes inválidas no vacías antes de contactar Supabase', async
   })
   for (const patente of ['A12345', 'ABC123', '123456', 'ABCDE1', 'AB12345', 'AB12@4', 'AB12.34', 'ÁB1234']) {
     await assert.rejects(
-      api.guardar({ nombre: '', local: '', producto: '', zona: '', patente }),
+      api.guardar({ nombre: '', local: '', producto: '', patente, region: '', comuna: '' }),
       /Patente inválida/,
     )
   }
@@ -88,7 +112,7 @@ test('rechaza estadísticas incompletas, negativas o inconsistentes', async () =
 })
 
 test('propaga errores HTTP y de red en lugar de simular un guardado exitoso', async () => {
-  const encuesta = { nombre: '', local: '', producto: '', zona: '', patente: 'ABCD12' }
+  const encuesta = { nombre: '', local: '', producto: '', patente: 'ABCD12', region: '', comuna: '' }
   const api = createCatastroApi('https://example.supabase.co', 'anon-key', async () =>
     new Response(null, { status: 403 }))
   await assert.rejects(api.guardar(encuesta), /HTTP 403/)

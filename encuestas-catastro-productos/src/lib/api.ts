@@ -2,8 +2,24 @@ export interface Encuesta {
   nombre: string
   local: string
   producto: string
-  zona: string
   patente: string
+  region: string
+  comuna: string
+}
+
+export interface Region {
+  id: string
+  nombre: string
+  orden?: number | null
+}
+
+export interface Comuna extends Region {
+  id_region: string
+}
+
+export interface Catalogos {
+  regiones: Region[]
+  comunas: Comuna[]
 }
 
 export interface Kpis {
@@ -23,6 +39,16 @@ export function normalizarPatente(value: string): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function isRegion(value: unknown): value is Region {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.nombre === 'string'
+    && (value.orden === undefined || value.orden === null || typeof value.orden === 'number')
+}
+
+function isComuna(value: unknown): value is Comuna {
+  return isRecord(value) && typeof value.id === 'string'
+    && typeof value.id_region === 'string' && typeof value.nombre === 'string'
 }
 
 function isCount(value: unknown): value is number {
@@ -61,6 +87,21 @@ export function createCatastroApi(
   }
 
   return {
+    async catalogos(): Promise<Catalogos> {
+      const response = await request('rpc/catastro_productos_catalogos', {})
+      const data: unknown = await response.json()
+      if (!isRecord(data) || !Array.isArray(data.regiones) || !data.regiones.every(isRegion)
+        || !Array.isArray(data.comunas) || !data.comunas.every(isComuna)) {
+        throw new Error('Supabase devolvió un catálogo de regiones y comunas inválido.')
+      }
+      const regiones = [...data.regiones].sort((a, b) => {
+        if (a.orden === undefined && b.orden === undefined) return 0
+        if (a.orden == null) return b.orden == null ? 0 : 1
+        if (b.orden == null) return -1
+        return a.orden - b.orden || a.nombre.localeCompare(b.nombre, 'es-CL')
+      })
+      return { regiones, comunas: data.comunas }
+    },
     async kpis(): Promise<Kpis> {
       const response = await request('rpc/catastro_productos_kpis', {})
       const data: unknown = await response.json()
@@ -78,8 +119,9 @@ export function createCatastroApi(
         nombre: encuesta.nombre.trim() || null,
         local: encuesta.local.trim() || null,
         producto: encuesta.producto.trim() || null,
-        zona: encuesta.zona.trim() || null,
         patente,
+        region: encuesta.region || null,
+        comuna: encuesta.comuna || null,
       })
     },
   }

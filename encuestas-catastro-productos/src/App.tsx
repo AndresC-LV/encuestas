@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTheme } from './context/ThemeContext'
-import { createCatastroApi, normalizarPatente, patentePattern, type Encuesta, type Kpis } from './lib/api'
+import { createCatastroApi, normalizarPatente, patentePattern, type Catalogos, type Encuesta, type Kpis } from './lib/api'
+import SearchableSelect from './components/SearchableSelect'
 
 const api = createCatastroApi(
   import.meta.env.VITE_SUPABASE_URL,
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
 )
-const emptyEncuesta: Encuesta = { nombre: '', local: '', producto: '', zona: '', patente: '' }
+const emptyEncuesta: Encuesta = { nombre: '', local: '', producto: '', patente: '', region: '', comuna: '' }
 const mostrarKpis = false
 const inputClass = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:ring-2 focus:ring-green-500 outline-none disabled:opacity-50'
 const labelClass = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1'
@@ -23,6 +24,9 @@ function errorMessage(error: unknown): string {
 export default function App() {
   const { modoOscuro, toggleModo } = useTheme()
   const [encuesta, setEncuesta] = useState<Encuesta>(emptyEncuesta)
+  const [catalogos, setCatalogos] = useState<Catalogos>({ regiones: [], comunas: [] })
+  const [catalogosLoading, setCatalogosLoading] = useState(true)
+  const [catalogosError, setCatalogosError] = useState('')
   const [kpis, setKpis] = useState<Kpis | null>(null)
   const [kpisLoading, setKpisLoading] = useState(true)
   const [kpisError, setKpisError] = useState('')
@@ -31,6 +35,22 @@ export default function App() {
   const submitting = useRef(false)
   const [saveError, setSaveError] = useState('')
   const [success, setSuccess] = useState(false)
+
+  const cargarCatalogos = useCallback(async () => {
+    setCatalogosLoading(true)
+    setCatalogosError('')
+    try {
+      const data = await api.catalogos()
+      setCatalogos(data)
+      const metropolitana = data.regiones.find(region => region.nombre.normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').toLowerCase().includes('metropolitana'))
+      setEncuesta(current => current.region ? current : { ...current, region: metropolitana?.id ?? '' })
+    } catch (error) {
+      setCatalogosError(errorMessage(error))
+    } finally {
+      setCatalogosLoading(false)
+    }
+  }, [])
 
   const cargarKpis = useCallback(async () => {
     setKpisLoading(true)
@@ -48,10 +68,15 @@ export default function App() {
     if (mostrarKpis) void cargarKpis()
   }, [cargarKpis])
 
+  useEffect(() => {
+    void cargarCatalogos()
+  }, [cargarCatalogos])
+
   function cambiarCampo(campo: keyof Encuesta, value: string) {
     setEncuesta(current => ({
       ...current,
       [campo]: value,
+      ...(campo === 'region' ? { comuna: '' } : {}),
     }))
     setSuccess(false)
     setSaveError('')
@@ -77,6 +102,13 @@ export default function App() {
     setSuccess(true)
     if (mostrarKpis) await cargarKpis()
   }
+
+  const regionSeleccionada = catalogos.regiones.find(region => region.id === encuesta.region)
+  const comunaHabilitada = (regionSeleccionada?.nombre.normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').toLowerCase().includes('metropolitana')) ?? false
+  const comunasDisponibles = comunaHabilitada
+    ? catalogos.comunas.filter(comuna => comuna.id_region === encuesta.region)
+    : []
 
   const count = (value: number | undefined) => (
     kpisLoading ? 'Cargando...' : kpisError || value === undefined ? 'No disponible' : value.toLocaleString('es-CL')
@@ -168,12 +200,32 @@ export default function App() {
                       value={encuesta.producto} onChange={event => cambiarCampo('producto', event.target.value)}
                       className={inputClass} />
                   </div>
+                  <SearchableSelect
+                    id="region"
+                    label="Región"
+                    value={encuesta.region}
+                    items={catalogos.regiones}
+                    onChange={value => cambiarCampo('region', value)}
+                    disabled={catalogosLoading || Boolean(catalogosError)}
+                    placeholder={catalogosLoading ? 'Cargando regiones...' : 'Seleccione región...'}
+                  />
                   <div>
-                    <label htmlFor="zona" className={labelClass}>Zona</label>
-                    <input id="zona" name="zona" type="text" autoComplete="off"
-                      value={encuesta.zona} onChange={event => cambiarCampo('zona', event.target.value)}
-                      className={inputClass} />
+                    <SearchableSelect
+                      id="comuna"
+                      label="Comuna"
+                      value={encuesta.comuna}
+                      items={comunasDisponibles}
+                      onChange={value => cambiarCampo('comuna', value)}
+                      disabled={!comunaHabilitada || catalogosLoading || Boolean(catalogosError)}
+                      placeholder={comunaHabilitada ? 'Seleccione comuna...' : 'Disponible solo en Región Metropolitana'}
+                    />
                   </div>
+                  {catalogosError && (
+                    <div role="alert" className="text-sm text-red-600 dark:text-red-400">
+                      <p>No se pudieron cargar las regiones y comunas. Puedes guardar sin ubicación. {catalogosError}</p>
+                      <button type="button" onClick={() => void cargarCatalogos()} className="mt-2 underline cursor-pointer">Reintentar catálogos</button>
+                    </div>
+                  )}
                   <button type="submit"
                     className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-2.5 px-4 rounded-lg transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                     {saving ? 'Guardando...' : 'Guardar encuesta'}

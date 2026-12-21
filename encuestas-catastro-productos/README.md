@@ -19,7 +19,15 @@ Los scripts SQL mencionados se mantienen solo localmente y están excluidos de G
    [supabase/add_patente_catastro_productos.sql](supabase/add_patente_catastro_productos.sql).
    Si se ejecutó la versión que la hacía obligatoria, volver a ejecutar este
    script actualizado para permitir `null` y quitar el `NOT NULL`, si existe.
-   Requiere los catálogos existentes `public.regiones` (`id`, `nombre`) y
+   Para restringir también en la base de datos las comunas seleccionadas a
+   Metropolitana, ejecutar
+   [supabase/restrict_comuna_metropolitana.sql](supabase/restrict_comuna_metropolitana.sql).
+   Si la tabla de encuestas ya existe, ejecutar esta migración idempotente para
+   agregar `region` y `comuna` si faltan y ordenar el catálogo por `orden`:
+   [supabase/add_region_comuna_order.sql](supabase/add_region_comuna_order.sql).
+   También agrega `orden` a la respuesta del RPC y habilita el guardado anónimo
+   de ambos campos sin borrar respuestas.
+   Requiere los catálogos existentes `public.regiones` (`id`, `nombre`, `orden`) y
    `public.comunas` (`id`, `id_region`, `nombre_comuna`). Se asumen los códigos
    regionales oficiales de Chile: Metropolitana = 13, Los Ríos = 14,
    Arica y Parinacota = 15 y Ñuble = 16, como en la aplicación original.
@@ -42,17 +50,25 @@ Los scripts SQL mencionados se mantienen solo localmente y están excluidos de G
 
 - Tabla nueva: `public.encuestas_catastro_productos`.
 - `nombre`, `local` y `producto`: texto opcional, máximo 500 caracteres.
-- El formulario muestra Patente, Producto y Zona. Nombre y Local están
+- El formulario muestra Patente, Producto, Región y Comuna. Nombre y Local están
   ocultos; sus columnas se conservan y se envían como `null` en nuevas encuestas.
 - `patente`: opcional, con formato `AB1234` o `ABCD12` si se ingresa. Se convierte a
   mayúsculas y se quitan espacios y guiones antes de validar y guardar.
   Si queda vacía después de normalizar se guarda como `null`.
   La validación comprueba el formato, no la existencia de la patente.
   Se permiten varias encuestas con la misma patente.
-- `zona`: campo de texto libre opcional, sin lista de valores permitidos.
-  Se recortan espacios al inicio y final; vacío se guarda como `null`.
-- Región y comuna no se muestran ni se envían desde el formulario; sus columnas
-  se conservan para los datos anteriores. Ya no se consultan catálogos al abrir.
+- Región se carga del catálogo `public.regiones`; comuna se filtra del catálogo
+  `public.comunas`. Metropolitana queda seleccionada por defecto. Ambos campos
+  permiten buscar; los desplegables muestran hasta 15 opciones y permiten
+  desplazarse por las demás. Comuna solo se habilita cuando el nombre de la
+  región contiene “Metropolitana”; al cambiar de región se limpia la comuna.
+  Ambos campos son opcionales y se guardan como identificadores de sus tablas.
+- El orden del selector de regiones respeta `public.regiones.orden`.
+- La base valida que una comuna pertenezca a la región y solo acepta comunas
+  cuando la región asociada se llama Metropolitana.
+- El formulario carga los catálogos mediante `catastro_productos_catalogos()`,
+  una función definida por el SQL inicial. No expone permiso de lectura anónima
+  directa a las tablas de respuestas.
 - Todos los campos son opcionales; se permiten encuestas vacías.
 - La migración conserva las encuestas anteriores sin inventar patentes. Usa
   una restricción `NOT VALID`: las inserciones nuevas y las filas que se
@@ -62,7 +78,7 @@ Los scripts SQL mencionados se mantienen solo localmente y están excluidos de G
 - Los KPI están temporalmente ocultos y no se consultan al abrir ni al guardar.
   El indicador `mostrarKpis` en `src/App.tsx` permite volver a habilitarlos.
 - La función de KPI se conserva. Reconoce `norte`, `centro` y `sur`, sin
-  distinguir mayúsculas ni espacios exteriores. Para encuestas sin `zona`,
+  distinguir mayúsculas ni espacios exteriores. Para encuestas sin zona,
   conservan la clasificación por región:
 - Norte: Arica y Parinacota, Tarapacá, Antofagasta, Atacama y Coquimbo.
 - Centro: Valparaíso, Metropolitana, O'Higgins, Maule, Ñuble y Biobío.
