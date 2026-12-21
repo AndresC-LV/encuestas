@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+.logo-texto{line-height:1.1}
+.logo-texto img{width:100%;height:46px;fill:#fff}

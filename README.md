@@ -1,4 +1,10 @@
-# React + TypeScript + Vite
+# Encuestas
+
+La aplicación principal se mantiene sin cambios. El nuevo proyecto independiente,
+sin login y con KPI por zona, está en
+[encuestas-catastro-productos](encuestas-catastro-productos/README.md).
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 

@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useTheme } from './context/ThemeContext'
+import { createCatastroApi, type Encuesta, type Kpis } from './lib/api'
+
+const api = createCatastroApi(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+)
+const emptyEncuesta: Encuesta = { nombre: '', local: '', producto: '', zona: '' }
+const mostrarKpis = false
+const inputClass = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:ring-2 focus:ring-green-500 outline-none disabled:opacity-50'
+const labelClass = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1'
+const zonas = [
+  { key: 'norte', titulo: 'Zona Norte' },
+  { key: 'centro', titulo: 'Zona Centro' },
+  { key: 'sur', titulo: 'Zona Sur' },
+] as const
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Ocurrió un error inesperado. Intenta nuevamente.'
+}
+
+export default function App() {
+  const { modoOscuro, toggleModo } = useTheme()
+  const [encuesta, setEncuesta] = useState<Encuesta>(emptyEncuesta)
+  const [kpis, setKpis] = useState<Kpis | null>(null)
+  const [kpisLoading, setKpisLoading] = useState(true)
+  const [kpisError, setKpisError] = useState('')
+  const [kpisOpen, setKpisOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const submitting = useRef(false)
+  const [saveError, setSaveError] = useState('')
+  const [success, setSuccess] = useState(false)
+
+  const cargarKpis = useCallback(async () => {
+    setKpisLoading(true)
+    setKpisError('')
+    try {
+      setKpis(await api.kpis())
+    } catch (error) {
+      setKpisError(errorMessage(error))
+    } finally {
+      setKpisLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (mostrarKpis) void cargarKpis()
+  }, [cargarKpis])
+
+  function cambiarCampo(campo: keyof Encuesta, value: string) {
+    setEncuesta(current => ({
+      ...current,
+      [campo]: value,
+    }))
+    setSuccess(false)
+    setSaveError('')
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (submitting.current) return
+    submitting.current = true
+    setSaving(true)
+    setSaveError('')
+    setSuccess(false)
+    try {
+      await api.guardar(encuesta)
+    } catch (error) {
+      setSaveError(`No se pudo guardar la encuesta. ${errorMessage(error)}`)
+      return
+    } finally {
+      submitting.current = false
+      setSaving(false)
+    }
+    setEncuesta(emptyEncuesta)
+    setSuccess(true)
+    if (mostrarKpis) await cargarKpis()
+  }
+
+  const count = (value: number | undefined) => (
+    kpisLoading ? 'Cargando...' : kpisError || value === undefined ? 'No disponible' : value.toLocaleString('es-CL')
+  )
+
+  return (
+    <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-900">
+      <header className="shadow-lg text-gray-800 dark:text-white">
+        <div className="max-w-7xl mx-auto px-4 min-h-14 flex items-center justify-between gap-3">
+          <span className="logo-texto">
+            <img src="/LV_LogoMesa_header.png" alt="Lo Valledor" />
+          </span>
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:inline text-sm font-medium">Catastro de productos</span>
+            <button type="button" onClick={toggleModo}
+              aria-label={modoOscuro ? 'Activar modo día' : 'Activar modo noche'}
+              className="px-3 py-1.5 rounded-lg text-sm font-medium hover:bg-green-600 hover:text-white cursor-pointer">
+              {modoOscuro ? 'Modo día' : 'Modo noche'}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 py-6">
+        <div className="max-w-5xl mx-auto mt-4 lg:mt-10 px-4">
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+            <aside hidden={!mostrarKpis} className="lg:col-span-2">
+              <section aria-labelledby="kpis-title" aria-busy={kpisLoading}
+                className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 lg:p-6">
+                <h2 id="kpis-title" className="text-lg font-bold text-gray-800 dark:text-gray-100 mb-1">
+                  <span className="hidden lg:block">Personas por zona</span>
+                  <button type="button" onClick={() => setKpisOpen(open => !open)}
+                    aria-expanded={kpisOpen} aria-controls="kpis-content"
+                    className="lg:hidden w-full flex items-center justify-between gap-3 text-left cursor-pointer">
+                    Personas por zona
+                    <svg aria-hidden="true" className={`w-5 h-5 shrink-0 transition-transform ${kpisOpen ? 'rotate-180' : ''}`}
+                      fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                </h2>
+                <div id="kpis-content" className={`${kpisOpen ? 'block' : 'hidden'} lg:block`}>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">Cada encuesta registrada cuenta como una persona.</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">
+                    Total de personas: <strong data-testid="kpi-total">{count(kpis?.total)}</strong>
+                  </p>
+                  <div className="space-y-3">
+                    {zonas.map(zona => (
+                      <div key={zona.key} className="bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-lg p-3">
+                        <div className="flex items-center justify-between gap-2 text-green-700 dark:text-green-300">
+                          <h3 className="text-sm font-semibold">{zona.titulo}</h3>
+                          <span className="text-lg font-bold" data-testid={`kpi-${zona.key}`}>{count(kpis?.[zona.key])}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-4">
+                    Sin zona clasificada: <strong data-testid="kpi-sin-zona">{count(kpis?.sin_region)}</strong>.
+                  </p>
+                  {kpisError && <p role="alert" className="text-sm text-red-600 dark:text-red-400 mt-3">No se pudieron cargar los KPI. {kpisError}</p>}
+                  <button type="button" onClick={() => void cargarKpis()} disabled={kpisLoading}
+                    className="mt-4 text-sm font-medium text-green-700 dark:text-green-300 underline cursor-pointer disabled:opacity-50">
+                    Actualizar estadísticas
+                  </button>
+                </div>
+              </section>
+            </aside>
+
+            <section aria-labelledby="form-title" className={`${mostrarKpis ? '' : 'lg:col-start-2'} lg:col-span-3 bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 sm:p-8`}>
+              <h1 id="form-title" className="text-xl font-bold text-gray-800 dark:text-gray-100 mb-2">Catastro de productos</h1>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Todos los campos son opcionales.</p>
+              {success && <p role="status" className="mb-4 p-3 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-300 rounded-lg text-sm">Encuesta registrada correctamente.</p>}
+              {saveError && <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">{saveError}</p>}
+              <form onSubmit={handleSubmit}>
+                <fieldset disabled={saving} className="space-y-4">
+                  <div>
+                    <label htmlFor="producto" className={labelClass}>Producto</label>
+                    <input id="producto" name="producto" type="text" maxLength={500}
+                      autoComplete="off"
+                      value={encuesta.producto} onChange={event => cambiarCampo('producto', event.target.value)}
+                      className={inputClass} />
+                  </div>
+                  <div>
+                    <label htmlFor="zona" className={labelClass}>Zona</label>
+                    <input id="zona" name="zona" type="text" autoComplete="off"
+                      value={encuesta.zona} onChange={event => cambiarCampo('zona', event.target.value)}
+                      className={inputClass} />
+                  </div>
+                  <button type="submit"
+                    className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-2.5 px-4 rounded-lg transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                    {saving ? 'Guardando...' : 'Guardar encuesta'}
+                  </button>
+                </fieldset>
+              </form>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  )
+}
