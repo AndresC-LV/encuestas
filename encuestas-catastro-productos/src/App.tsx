@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTheme } from './context/ThemeContext'
-import { createCatastroApi, type Encuesta, type Kpis } from './lib/api'
+import { createCatastroApi, normalizarPatente, patentePattern, type Encuesta, type Kpis } from './lib/api'
 
 const api = createCatastroApi(
   import.meta.env.VITE_SUPABASE_URL,
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
 )
-const emptyEncuesta: Encuesta = { nombre: '', local: '', producto: '', zona: '' }
+const emptyEncuesta: Encuesta = { nombre: '', local: '', producto: '', zona: '', patente: '' }
 const mostrarKpis = false
 const inputClass = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:ring-2 focus:ring-green-500 outline-none disabled:opacity-50'
 const labelClass = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1'
@@ -152,6 +152,15 @@ export default function App() {
               {saveError && <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">{saveError}</p>}
               <form onSubmit={handleSubmit}>
                 <fieldset disabled={saving} className="space-y-4">
+                  <div>
+                    <label htmlFor="patente" className={labelClass}>Patente</label>
+                    <input id="patente" name="patente" type="text" pattern={patentePattern}
+                      autoComplete="off" autoCapitalize="characters" spellCheck={false}
+                      aria-describedby="patente-help" title="Formato: AB1234 o ABCD12"
+                      value={encuesta.patente} onChange={event => cambiarCampo('patente', normalizarPatente(event.target.value))}
+                      className={inputClass} />
+                    <p id="patente-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">Opcional. Formatos: AB1234 o ABCD12.</p>
+                  </div>
                   <div>
                     <label htmlFor="producto" className={labelClass}>Producto</label>
                     <input id="producto" name="producto" type="text" maxLength={500}

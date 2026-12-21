@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createCatastroApi } from './api.ts'
 
-test('guarda todos los campos opcionales como null sin pedir una representación', async () => {
+test('guarda todos los campos opcionales como null, incluida la patente vacía', async () => {
   const api = createCatastroApi('https://example.supabase.co/', 'sb_publishable_test', async (url, init) => {
     assert.equal(url, 'https://example.supabase.co/rest/v1/encuestas_catastro_productos')
     assert.equal(init?.method, 'POST')
@@ -12,22 +12,51 @@ test('guarda todos los campos opcionales como null sin pedir una representación
     assert.equal(headers.has('Authorization'), false)
     assert.equal(typeof init.body, 'string')
     assert.deepEqual(JSON.parse(String(init.body)), {
-      nombre: null, local: null, producto: null, zona: null,
+      nombre: null, local: null, producto: null, zona: null, patente: null,
     })
     return new Response(null, { status: 201 })
   })
-  await api.guardar({ nombre: '  ', local: '', producto: '', zona: '   ' })
+  for (const patente of ['', '   ', ' -- ']) {
+    await api.guardar({ nombre: '  ', local: '', producto: '', zona: '   ', patente })
+  }
 })
 
 test('guarda zonas de texto libre sin perder acentos ni enviar región o comuna', async () => {
   for (const zona of ['norte', 'centro', 'sur', 'Patio 12 / Sector Ñuble']) {
     const api = createCatastroApi('https://example.supabase.co', 'anon-key', async (_url, init) => {
       assert.deepEqual(JSON.parse(String(init?.body)), {
-        nombre: 'José', local: 'Local 12', producto: 'Limón', zona,
+        nombre: 'José', local: 'Local 12', producto: 'Limón', zona, patente: 'ABCD12',
       })
       return new Response(null, { status: 201 })
     })
-    await api.guardar({ nombre: ' José ', local: ' Local 12 ', producto: ' Limón ', zona: ` ${zona} ` })
+    await api.guardar({ nombre: ' José ', local: ' Local 12 ', producto: ' Limón ', zona: ` ${zona} `, patente: 'ABCD12' })
+  }
+})
+
+test('normaliza ambos formatos de patente sin truncar los separadores pegados', async () => {
+  for (const [input, expected] of [
+    ['ab 12-34', 'AB1234'],
+    [' ab cd-12 ', 'ABCD12'],
+    ['AB1234', 'AB1234'],
+    ['ABCD12', 'ABCD12'],
+  ]) {
+    const api = createCatastroApi('https://example.supabase.co', 'anon-key', async (_url, init) => {
+      assert.equal(JSON.parse(String(init?.body)).patente, expected)
+      return new Response(null, { status: 201 })
+    })
+    await api.guardar({ nombre: '', local: '', producto: '', zona: '', patente: input })
+  }
+})
+
+test('rechaza patentes inválidas no vacías antes de contactar Supabase', async () => {
+  const api = createCatastroApi('https://example.supabase.co', 'anon-key', async () => {
+    assert.fail('No debe enviar patentes inválidas')
+  })
+  for (const patente of ['A12345', 'ABC123', '123456', 'ABCDE1', 'AB12345', 'AB12@4', 'AB12.34', 'ÁB1234']) {
+    await assert.rejects(
+      api.guardar({ nombre: '', local: '', producto: '', zona: '', patente }),
+      /Patente inválida/,
+    )
   }
 })
 
@@ -59,7 +88,7 @@ test('rechaza estadísticas incompletas, negativas o inconsistentes', async () =
 })
 
 test('propaga errores HTTP y de red en lugar de simular un guardado exitoso', async () => {
-  const encuesta = { nombre: '', local: '', producto: '', zona: '' }
+  const encuesta = { nombre: '', local: '', producto: '', zona: '', patente: 'ABCD12' }
   const api = createCatastroApi('https://example.supabase.co', 'anon-key', async () =>
     new Response(null, { status: 403 }))
   await assert.rejects(api.guardar(encuesta), /HTTP 403/)

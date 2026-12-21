@@ -15,6 +15,10 @@ Los scripts SQL mencionados se mantienen solo localmente y están excluidos de G
    para permitir cualquier texto en `zona`, sin borrar respuestas.
    Si todavía no tiene la columna `zona`, ejecutar antes
    [supabase/add_zona_catastro_productos.sql](supabase/add_zona_catastro_productos.sql).
+   Para agregar la patente opcional a una tabla existente, ejecutar
+   [supabase/add_patente_catastro_productos.sql](supabase/add_patente_catastro_productos.sql).
+   Si se ejecutó la versión que la hacía obligatoria, volver a ejecutar este
+   script actualizado para permitir `null` y quitar el `NOT NULL`, si existe.
    Requiere los catálogos existentes `public.regiones` (`id`, `nombre`) y
    `public.comunas` (`id`, `id_region`, `nombre_comuna`). Se asumen los códigos
    regionales oficiales de Chile: Metropolitana = 13, Los Ríos = 14,
@@ -38,13 +42,22 @@ Los scripts SQL mencionados se mantienen solo localmente y están excluidos de G
 
 - Tabla nueva: `public.encuestas_catastro_productos`.
 - `nombre`, `local` y `producto`: texto opcional, máximo 500 caracteres.
-- Por ahora el formulario muestra solo Producto y Zona. Nombre y Local están
+- El formulario muestra Patente, Producto y Zona. Nombre y Local están
   ocultos; sus columnas se conservan y se envían como `null` en nuevas encuestas.
+- `patente`: opcional, con formato `AB1234` o `ABCD12` si se ingresa. Se convierte a
+  mayúsculas y se quitan espacios y guiones antes de validar y guardar.
+  Si queda vacía después de normalizar se guarda como `null`.
+  La validación comprueba el formato, no la existencia de la patente.
+  Se permiten varias encuestas con la misma patente.
 - `zona`: campo de texto libre opcional, sin lista de valores permitidos.
   Se recortan espacios al inicio y final; vacío se guarda como `null`.
 - Región y comuna no se muestran ni se envían desde el formulario; sus columnas
   se conservan para los datos anteriores. Ya no se consultan catálogos al abrir.
 - Todos los campos son opcionales; se permiten encuestas vacías.
+- La migración conserva las encuestas anteriores sin inventar patentes. Usa
+  una restricción `NOT VALID`: las inserciones nuevas y las filas que se
+  actualicen deben tener una patente válida o `null`, pero los registros
+  históricos no se modifican.
 - Cada fila cuenta como una persona; no se deduplican nombres.
 - Los KPI están temporalmente ocultos y no se consultan al abrir ni al guardar.
   El indicador `mostrarKpis` en `src/App.tsx` permite volver a habilitarlos.

@@ -3,6 +3,7 @@ export interface Encuesta {
   local: string
   producto: string
   zona: string
+  patente: string
 }
 
 export interface Kpis {
@@ -11,6 +12,13 @@ export interface Kpis {
   centro: number
   sur: number
   sin_region: number
+}
+
+export const patentePattern = '([A-Z]{2}[0-9]{4}|[A-Z]{4}[0-9]{2})'
+const patenteRegex = new RegExp(`^${patentePattern}$`)
+
+export function normalizarPatente(value: string): string {
+  return value.replace(/[\s-]/g, '').toUpperCase()
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -62,11 +70,16 @@ export function createCatastroApi(
       return data[0]
     },
     async guardar(encuesta: Encuesta): Promise<void> {
+      const patente = normalizarPatente(encuesta.patente) || null
+      if (patente && !patenteRegex.test(patente)) {
+        throw new Error('Patente inválida. Usa el formato AB1234 o ABCD12.')
+      }
       await request('encuestas_catastro_productos', {
         nombre: encuesta.nombre.trim() || null,
         local: encuesta.local.trim() || null,
         producto: encuesta.producto.trim() || null,
         zona: encuesta.zona.trim() || null,
+        patente,
       })
     },
   }
