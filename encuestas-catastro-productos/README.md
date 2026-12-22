@@ -52,9 +52,9 @@ Los scripts SQL mencionados se mantienen solo localmente y están excluidos de G
 - `nombre`, `local` y `producto`: texto opcional, máximo 500 caracteres.
 - El formulario muestra Patente, Producto, Región y Comuna. Nombre y Local están
   ocultos; sus columnas se conservan y se envían como `null` en nuevas encuestas.
-- El interruptor «¿Hortalizas?» comienza apagado y permite ingresar productos
-  libremente, separados por comas. Al encenderlo permite buscar y agregar varias
-  hortalizas, que se pueden quitar individualmente. La lista permanece abierta
+- El interruptor «¿Hortalizas?» comienza encendido y permite buscar y agregar varias
+  hortalizas, que se pueden quitar individualmente. Al apagarlo permite ingresar
+  productos libremente, separados por comas. La lista permanece abierta
   al seleccionar. Se guardan separadas por comas en `producto`. Ambos modos
   conservan su valor al alternar y se guarda únicamente el contenido visible.
 - `patente`: opcional, con formato `AB1234` o `ABCD12` si se ingresa. Se convierte a

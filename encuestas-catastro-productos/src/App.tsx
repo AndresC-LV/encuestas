@@ -33,7 +33,7 @@ function errorMessage(error: unknown): string {
 export default function App() {
   const { modoOscuro, toggleModo } = useTheme()
   const [encuesta, setEncuesta] = useState<Encuesta>(emptyEncuesta)
-  const [esHortaliza, setEsHortaliza] = useState(false)
+  const [esHortaliza, setEsHortaliza] = useState(true)
   const [productoAlternativo, setProductoAlternativo] = useState('')
   const [catalogos, setCatalogos] = useState<Catalogos>({ regiones: [], comunas: [] })
   const [catalogosLoading, setCatalogosLoading] = useState(true)
@@ -113,7 +113,7 @@ export default function App() {
       setSaving(false)
     }
     setEncuesta({ ...emptyEncuesta, region: regionMetropolitana.current })
-    setEsHortaliza(false)
+    setEsHortaliza(true)
     setProductoAlternativo('')
     setSuccess(true)
     if (mostrarKpis) await cargarKpis()
