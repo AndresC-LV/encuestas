@@ -11,6 +11,15 @@ const emptyEncuesta: Encuesta = { nombre: '', local: '', producto: '', patente: 
 const mostrarKpis = false
 const inputClass = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:ring-2 focus:ring-green-500 outline-none disabled:opacity-50'
 const labelClass = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1'
+const hortalizas = [
+  'ACHICORIA', 'ACELGA', 'AJO', 'AJI', 'ALBAHACA', 'ALCACHOFA',
+  'APIO', 'ARVEJA', 'BERENJENAS', 'BETARRAGA', 'BROCOLI', 'BRUSELA',
+  'CEBOLLA', 'CHAMPIÑON', 'CHOCLO', 'COLIFLOR', 'ESPARRAGOS', 'ESPINACA',
+  'HABAS', 'LECHUGA', 'OREGANO', 'PAPA', 'PENCA', 'PEPINO ENSALADA',
+  'PIMIENTO MORRON', 'POROTO GRANADO', 'POROTO VERDE', 'PUERRO', 'REPOLLO',
+  'TOMATE', 'ZANAHORIA', 'ZAPALLO',
+  'ZAPALLO ITALIANO',
+]
 const zonas = [
   { key: 'norte', titulo: 'Zona Norte' },
   { key: 'centro', titulo: 'Zona Centro' },
@@ -24,6 +33,8 @@ function errorMessage(error: unknown): string {
 export default function App() {
   const { modoOscuro, toggleModo } = useTheme()
   const [encuesta, setEncuesta] = useState<Encuesta>(emptyEncuesta)
+  const [esHortaliza, setEsHortaliza] = useState(false)
+  const [productoAlternativo, setProductoAlternativo] = useState('')
   const [catalogos, setCatalogos] = useState<Catalogos>({ regiones: [], comunas: [] })
   const [catalogosLoading, setCatalogosLoading] = useState(true)
   const [catalogosError, setCatalogosError] = useState('')
@@ -33,6 +44,7 @@ export default function App() {
   const [kpisOpen, setKpisOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const submitting = useRef(false)
+  const regionMetropolitana = useRef('')
   const [saveError, setSaveError] = useState('')
   const [success, setSuccess] = useState(false)
 
@@ -44,7 +56,9 @@ export default function App() {
       setCatalogos(data)
       const metropolitana = data.regiones.find(region => region.nombre.normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '').toLowerCase().includes('metropolitana'))
-      setEncuesta(current => current.region ? current : { ...current, region: metropolitana?.id ?? '' })
+      const regionId = metropolitana?.id ?? ''
+      regionMetropolitana.current = regionId
+      setEncuesta(current => current.region ? current : { ...current, region: regionId })
     } catch (error) {
       setCatalogosError(errorMessage(error))
     } finally {
@@ -98,7 +112,9 @@ export default function App() {
       submitting.current = false
       setSaving(false)
     }
-    setEncuesta(emptyEncuesta)
+    setEncuesta({ ...emptyEncuesta, region: regionMetropolitana.current })
+    setEsHortaliza(false)
+    setProductoAlternativo('')
     setSuccess(true)
     if (mostrarKpis) await cargarKpis()
   }
@@ -109,6 +125,10 @@ export default function App() {
   const comunasDisponibles = comunaHabilitada
     ? catalogos.comunas.filter(comuna => comuna.id_region === encuesta.region)
     : []
+  const hortalizasSeleccionadas = esHortaliza && encuesta.producto ? encuesta.producto.split(', ') : []
+  const hortalizasDisponibles = hortalizas
+    .filter(hortaliza => !hortalizasSeleccionadas.includes(hortaliza))
+    .map(hortaliza => ({ id: hortaliza, nombre: hortaliza }))
 
   const count = (value: number | undefined) => (
     kpisLoading ? 'Cargando...' : kpisError || value === undefined ? 'No disponible' : value.toLocaleString('es-CL')
@@ -194,12 +214,57 @@ export default function App() {
                     <p id="patente-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">Opcional. Formatos: AB1234 o ABCD12.</p>
                   </div>
                   <div>
-                    <label htmlFor="producto" className={labelClass}>Producto</label>
-                    <input id="producto" name="producto" type="text" maxLength={500}
-                      autoComplete="off"
-                      value={encuesta.producto} onChange={event => cambiarCampo('producto', event.target.value)}
-                      className={inputClass} />
+                    <label className="inline-flex items-center gap-3 cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">
+                      <input type="checkbox" role="switch" checked={esHortaliza}
+                        onChange={event => {
+                          setProductoAlternativo(encuesta.producto)
+                          cambiarCampo('producto', productoAlternativo)
+                          setEsHortaliza(event.target.checked)
+                        }}
+                        className="sr-only peer" />
+                      <span aria-hidden="true" className="relative w-11 h-6 rounded-full bg-gray-300 dark:bg-gray-600 peer-checked:bg-green-600 peer-focus-visible:ring-2 peer-focus-visible:ring-green-500 peer-focus-visible:ring-offset-2 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5" />
+                      ¿Hortalizas?
+                    </label>
                   </div>
+                  {esHortaliza ? (
+                    <div>
+                      <SearchableSelect
+                        id="producto"
+                        label="Productos"
+                        value=""
+                        items={hortalizasDisponibles}
+                        onChange={value => cambiarCampo('producto', [...hortalizasSeleccionadas, value].join(', '))}
+                        placeholder={hortalizasDisponibles.length ? 'Buscar y agregar hortalizas...' : 'Todas las hortalizas agregadas'}
+                        maxListHeight={192}
+                        keepOpenOnSelect
+                        inlineOptions
+                      />
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Selecciona una o más hortalizas.</p>
+                      {hortalizasSeleccionadas.length > 0 && (
+                        <ul aria-label="Hortalizas seleccionadas" className="flex flex-wrap gap-2 mt-3">
+                          {hortalizasSeleccionadas.map(hortaliza => (
+                            <li key={hortaliza} className="flex items-center rounded-full bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-200 text-sm">
+                              <span className="pl-3">{hortaliza}</span>
+                              <button type="button" aria-label={`Quitar ${hortaliza}`}
+                                onClick={() => cambiarCampo('producto', hortalizasSeleccionadas.filter(item => item !== hortaliza).join(', '))}
+                                className="min-w-11 min-h-11 px-2 font-bold cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-green-600">
+                                <span aria-hidden="true">×</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="producto" className={labelClass}>Producto</label>
+                      <input id="producto" name="producto" type="text" maxLength={500}
+                        autoComplete="off" aria-describedby="producto-help"
+                        value={encuesta.producto} onChange={event => cambiarCampo('producto', event.target.value)}
+                        className={inputClass} />
+                      <p id="producto-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">Para ingresar varios productos, sepáralos con comas.</p>
+                    </div>
+                  )}
                   <SearchableSelect
                     id="region"
                     label="Región"

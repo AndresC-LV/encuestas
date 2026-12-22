@@ -13,6 +13,9 @@ interface SearchableSelectProps {
   onChange: (value: string) => void
   disabled?: boolean
   placeholder: string
+  maxListHeight?: number
+  keepOpenOnSelect?: boolean
+  inlineOptions?: boolean
 }
 
 const inputClass = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:ring-2 focus:ring-green-500 outline-none disabled:opacity-50'
@@ -29,6 +32,9 @@ export default function SearchableSelect({
   onChange,
   disabled = false,
   placeholder,
+  maxListHeight = 480,
+  keepOpenOnSelect = false,
+  inlineOptions = false,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -43,21 +49,28 @@ export default function SearchableSelect({
   }, [items, search])
 
   useLayoutEffect(() => {
+    if (open) searchRef.current?.focus()
+  }, [open])
+
+  useLayoutEffect(() => {
     if (!open) return
     const updatePlacement = () => {
+      if (inlineOptions) {
+        setListMaxHeight(maxListHeight)
+        return
+      }
       const trigger = containerRef.current
       if (!trigger) return
       const rect = trigger.getBoundingClientRect()
       const spaceAbove = rect.top - 8
       const spaceBelow = window.innerHeight - rect.bottom - 8
-      const desiredHeight = Math.min(480, Math.max(32, filteredItems.length * 32))
+      const desiredHeight = Math.min(maxListHeight, Math.max(32, filteredItems.length * 32))
       const shouldOpenUp = spaceBelow < desiredHeight + 64 && spaceAbove > spaceBelow
       const availableSpace = shouldOpenUp ? spaceAbove : spaceBelow
       setOpensUp(shouldOpenUp)
-      setListMaxHeight(Math.max(32, Math.min(480, availableSpace - 64)))
+      setListMaxHeight(Math.max(32, Math.min(maxListHeight, availableSpace - 64)))
     }
 
-    searchRef.current?.focus()
     updatePlacement()
     const handleOutsideClick = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
@@ -73,7 +86,7 @@ export default function SearchableSelect({
       window.removeEventListener('resize', updatePlacement)
       window.removeEventListener('scroll', updatePlacement, true)
     }
-  }, [filteredItems.length, open])
+  }, [filteredItems.length, inlineOptions, maxListHeight, open])
 
   function close() {
     setOpen(false)
@@ -110,9 +123,7 @@ export default function SearchableSelect({
         </svg>
       </button>
       {open && (
-        <div className={`absolute z-20 w-full overflow-hidden rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 shadow-lg ${
-          opensUp ? 'bottom-full mb-1' : 'top-full mt-1'
-        }`}>
+        <div className={`${inlineOptions ? 'mt-1' : `absolute z-20 ${opensUp ? 'bottom-full mb-1' : 'top-full mt-1'}`} w-full overflow-hidden rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 shadow-lg`}>
           <div className="sticky top-0 border-b border-gray-100 dark:border-gray-600 bg-white dark:bg-gray-700 p-2">
             <input
               ref={searchRef}
@@ -134,7 +145,11 @@ export default function SearchableSelect({
             ) : filteredItems.map(item => (
               <li key={item.id} role="presentation">
                 <button type="button" role="option" aria-selected={item.id === value}
-                  onClick={() => { onChange(item.id); close() }}
+                  onClick={event => {
+                    onChange(item.id)
+                    if (!keepOpenOnSelect) close()
+                    else if (event.detail === 0) searchRef.current?.focus()
+                  }}
                   className={`w-full px-3 py-1.5 text-left text-sm cursor-pointer transition-colors ${
                     item.id === value
                       ? 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-200'

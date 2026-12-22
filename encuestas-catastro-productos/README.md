@@ -52,13 +52,19 @@ Los scripts SQL mencionados se mantienen solo localmente y están excluidos de G
 - `nombre`, `local` y `producto`: texto opcional, máximo 500 caracteres.
 - El formulario muestra Patente, Producto, Región y Comuna. Nombre y Local están
   ocultos; sus columnas se conservan y se envían como `null` en nuevas encuestas.
+- El interruptor «¿Hortalizas?» comienza apagado y permite ingresar productos
+  libremente, separados por comas. Al encenderlo permite buscar y agregar varias
+  hortalizas, que se pueden quitar individualmente. La lista permanece abierta
+  al seleccionar. Se guardan separadas por comas en `producto`. Ambos modos
+  conservan su valor al alternar y se guarda únicamente el contenido visible.
 - `patente`: opcional, con formato `AB1234` o `ABCD12` si se ingresa. Se convierte a
   mayúsculas y se quitan espacios y guiones antes de validar y guardar.
   Si queda vacía después de normalizar se guarda como `null`.
   La validación comprueba el formato, no la existencia de la patente.
   Se permiten varias encuestas con la misma patente.
 - Región se carga del catálogo `public.regiones`; comuna se filtra del catálogo
-  `public.comunas`. Metropolitana queda seleccionada por defecto. Ambos campos
+  `public.comunas`. Metropolitana queda seleccionada por defecto, también al
+  guardar una encuesta y comenzar la siguiente. Ambos campos
   permiten buscar; los desplegables muestran hasta 15 opciones y permiten
   desplazarse por las demás. Comuna solo se habilita cuando el nombre de la
   región contiene “Metropolitana”; al cambiar de región se limpia la comuna.
