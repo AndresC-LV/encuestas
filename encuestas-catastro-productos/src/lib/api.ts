@@ -30,6 +30,8 @@ export interface Kpis {
   sin_region: number
 }
 
+export const OTRA_REGION_ID = '__otra_region__'
+
 export const patentePattern = '([A-Z]{2}[0-9]{4}|[A-Z]{4}[0-9]{2})'
 const patenteRegex = new RegExp(`^${patentePattern}$`)
 
@@ -120,8 +122,8 @@ export function createCatastroApi(
         local: encuesta.local.trim() || null,
         producto: encuesta.producto.trim() || null,
         patente,
-        region: encuesta.region || null,
-        comuna: encuesta.comuna || null,
+        region: encuesta.region && encuesta.region !== OTRA_REGION_ID ? encuesta.region : null,
+        comuna: encuesta.region === OTRA_REGION_ID ? null : (encuesta.comuna || null),
       })
     },
   }

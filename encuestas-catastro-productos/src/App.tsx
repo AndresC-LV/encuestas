@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTheme } from './context/ThemeContext'
-import { createCatastroApi, normalizarPatente, patentePattern, type Catalogos, type Encuesta, type Kpis } from './lib/api'
+import { createCatastroApi, normalizarPatente, OTRA_REGION_ID, patentePattern, type Catalogos, type Encuesta, type Kpis } from './lib/api'
 import SearchableSelect from './components/SearchableSelect'
 
 const api = createCatastroApi(
@@ -47,6 +47,7 @@ export default function App() {
   const regionMetropolitana = useRef('')
   const [saveError, setSaveError] = useState('')
   const [success, setSuccess] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<{ comuna?: string; patente?: string; producto?: string }>({})
 
   const cargarCatalogos = useCallback(async () => {
     setCatalogosLoading(true)
@@ -92,6 +93,9 @@ export default function App() {
       [campo]: value,
       ...(campo === 'region' ? { comuna: '' } : {}),
     }))
+    setFieldErrors(current => campo === 'region'
+      ? {}
+      : { ...current, [campo]: undefined })
     setSuccess(false)
     setSaveError('')
   }
@@ -99,6 +103,17 @@ export default function App() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting.current) return
+    const errores: { comuna?: string; patente?: string; producto?: string } = {}
+    if (comunaHabilitada) {
+      if (!encuesta.comuna) errores.comuna = 'Selecciona una comuna.'
+      if (!normalizarPatente(encuesta.patente)) errores.patente = 'Ingresa la patente.'
+      else if (!new RegExp(`^${patentePattern}$`).test(normalizarPatente(encuesta.patente))) {
+        errores.patente = 'La patente debe tener el formato AB1234 o ABCD12.'
+      }
+      if (!encuesta.producto.trim()) errores.producto = 'Selecciona al menos un producto.'
+    }
+    setFieldErrors(errores)
+    if (Object.keys(errores).length > 0) return
     submitting.current = true
     setSaving(true)
     setSaveError('')
@@ -115,6 +130,7 @@ export default function App() {
     setEncuesta({ ...emptyEncuesta, region: regionMetropolitana.current })
     setEsHortaliza(true)
     setProductoAlternativo('')
+    setFieldErrors({})
     setSuccess(true)
     if (mostrarKpis) await cargarKpis()
   }
@@ -125,6 +141,12 @@ export default function App() {
   const comunasDisponibles = comunaHabilitada
     ? catalogos.comunas.filter(comuna => comuna.id_region === encuesta.region)
     : []
+  const regionesDisponibles = [
+    ...catalogos.regiones
+      .filter(region => region.nombre.normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').toLowerCase().includes('metropolitana')),
+    { id: OTRA_REGION_ID, nombre: 'Otra Región' },
+  ]
   const hortalizasSeleccionadas = esHortaliza && encuesta.producto ? encuesta.producto.split(', ') : []
   const hortalizasDisponibles = hortalizas
     .filter(hortaliza => !hortalizasSeleccionadas.includes(hortaliza))
@@ -199,7 +221,9 @@ export default function App() {
 
             <section aria-labelledby="form-title" className={`${mostrarKpis ? '' : 'lg:col-start-2'} lg:col-span-3 bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 sm:p-8`}>
               <h1 id="form-title" className="text-xl font-bold text-gray-800 dark:text-gray-100 mb-2">Catastro de productos</h1>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Todos los campos son opcionales.</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+                En Región Metropolitana, comuna, patente y producto son obligatorios.
+              </p>
               {success && <p role="status" className="mb-4 p-3 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-300 rounded-lg text-sm">Encuesta registrada correctamente.</p>}
               {saveError && <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">{saveError}</p>}
               <form onSubmit={handleSubmit}>
@@ -208,10 +232,15 @@ export default function App() {
                     <label htmlFor="patente" className={labelClass}>Patente</label>
                     <input id="patente" name="patente" type="text" pattern={patentePattern}
                       autoComplete="off" autoCapitalize="characters" spellCheck={false}
-                      aria-describedby="patente-help" title="Formato: AB1234 o ABCD12"
+                      aria-invalid={Boolean(fieldErrors.patente)}
+                      aria-describedby={fieldErrors.patente ? 'patente-error' : 'patente-help'} title="Formato: AB1234 o ABCD12"
                       value={encuesta.patente} onChange={event => cambiarCampo('patente', normalizarPatente(event.target.value))}
-                      className={inputClass} />
-                    <p id="patente-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">Opcional. Formatos: AB1234 o ABCD12.</p>
+                      className={`${inputClass} ${fieldErrors.patente ? 'border-red-500 dark:border-red-500 ring-1 ring-red-500' : ''}`} />
+                    {fieldErrors.patente
+                      ? <p id="patente-error" role="alert" className="text-sm text-red-600 dark:text-red-400 mt-1">{fieldErrors.patente}</p>
+                      : <p id="patente-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                          {comunaHabilitada ? 'Obligatorio. Formatos: AB1234 o ABCD12.' : 'Opcional. Formatos: AB1234 o ABCD12.'}
+                        </p>}
                   </div>
                   <div>
                     <label className="inline-flex items-center gap-3 cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -234,6 +263,7 @@ export default function App() {
                         value=""
                         items={hortalizasDisponibles}
                         onChange={value => cambiarCampo('producto', [...hortalizasSeleccionadas, value].join(', '))}
+                        error={fieldErrors.producto}
                         placeholder={hortalizasDisponibles.length ? 'Buscar y agregar hortalizas...' : 'Todas las hortalizas agregadas'}
                         maxListHeight={192}
                         keepOpenOnSelect
@@ -261,15 +291,18 @@ export default function App() {
                       <input id="producto" name="producto" type="text" maxLength={500}
                         autoComplete="off" aria-describedby="producto-help"
                         value={encuesta.producto} onChange={event => cambiarCampo('producto', event.target.value)}
-                        className={inputClass} />
-                      <p id="producto-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">Para ingresar varios productos, sepáralos con comas.</p>
+                        aria-invalid={Boolean(fieldErrors.producto)}
+                        className={`${inputClass} ${fieldErrors.producto ? 'border-red-500 dark:border-red-500 ring-1 ring-red-500' : ''}`} />
+                      {fieldErrors.producto
+                        ? <p role="alert" className="text-sm text-red-600 dark:text-red-400 mt-1">{fieldErrors.producto}</p>
+                        : <p id="producto-help" className="text-xs text-gray-500 dark:text-gray-400 mt-1">Para ingresar varios productos, sepáralos con comas.</p>}
                     </div>
                   )}
                   <SearchableSelect
                     id="region"
                     label="Región"
                     value={encuesta.region}
-                    items={catalogos.regiones}
+                    items={regionesDisponibles}
                     onChange={value => cambiarCampo('region', value)}
                     disabled={catalogosLoading || Boolean(catalogosError)}
                     placeholder={catalogosLoading ? 'Cargando regiones...' : 'Seleccione región...'}
@@ -281,6 +314,7 @@ export default function App() {
                       value={encuesta.comuna}
                       items={comunasDisponibles}
                       onChange={value => cambiarCampo('comuna', value)}
+                      error={fieldErrors.comuna}
                       disabled={!comunaHabilitada || catalogosLoading || Boolean(catalogosError)}
                       placeholder={comunaHabilitada ? 'Seleccione comuna...' : 'Disponible solo en Región Metropolitana'}
                     />

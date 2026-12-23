@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createCatastroApi } from './api.ts'
+import { createCatastroApi, OTRA_REGION_ID } from './api.ts'
 
 test('guarda todos los campos opcionales como null, incluida la patente vacía', async () => {
   const api = createCatastroApi('https://example.supabase.co/', 'sb_publishable_test', async (url, init) => {
@@ -30,6 +30,18 @@ test('guarda texto y los identificadores seleccionados de región y comuna', asy
       return new Response(null, { status: 201 })
     })
   await api.guardar({ nombre: ' José ', local: ' Local 12 ', producto: ' Limón ', patente: 'ABCD12', region: '13', comuna: '13101' })
+})
+
+test('convierte Otra Región en una ubicación sin región ni comuna', async () => {
+  const api = createCatastroApi('https://example.supabase.co', 'anon-key', async (_url, init) => {
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      nombre: null, local: null, producto: 'Limón', patente: null, region: null, comuna: null,
+    })
+    return new Response(null, { status: 201 })
+  })
+  await api.guardar({
+    nombre: '', local: '', producto: 'Limón', patente: '', region: OTRA_REGION_ID, comuna: '',
+  })
 })
 
 test('carga regiones y comunas existentes desde el RPC de catálogos', async () => {

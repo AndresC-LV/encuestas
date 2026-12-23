@@ -12,6 +12,7 @@ interface SearchableSelectProps {
   items: SearchableSelectItem[]
   onChange: (value: string) => void
   disabled?: boolean
+  error?: string
   placeholder: string
   maxListHeight?: number
   keepOpenOnSelect?: boolean
@@ -31,6 +32,7 @@ export default function SearchableSelect({
   items,
   onChange,
   disabled = false,
+  error,
   placeholder,
   maxListHeight = 480,
   keepOpenOnSelect = false,
@@ -102,6 +104,8 @@ export default function SearchableSelect({
         type="button"
         id={id}
         role="combobox"
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : undefined}
         aria-labelledby={`${id}-label ${id}-value`}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -112,7 +116,7 @@ export default function SearchableSelect({
           if (event.key === 'ArrowDown') setOpen(true)
           if (event.key === 'Escape') close()
         }}
-        className={`${inputClass} text-left flex items-center justify-between gap-2 cursor-pointer`}
+        className={`${inputClass} text-left flex items-center justify-between gap-2 cursor-pointer ${error ? 'border-red-500 dark:border-red-500 ring-1 ring-red-500' : ''}`}
       >
         <span id={`${id}-value`} className={selected ? '' : 'text-gray-400 dark:text-gray-500'}>
           {selected?.nombre ?? placeholder}
@@ -122,6 +126,11 @@ export default function SearchableSelect({
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="m6 9 6 6 6-6" />
         </svg>
       </button>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="mt-1 text-sm text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
       {open && (
         <div className={`${inlineOptions ? 'mt-1' : `absolute z-20 ${opensUp ? 'bottom-full mb-1' : 'top-full mt-1'}`} w-full overflow-hidden rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 shadow-lg`}>
           <div className="sticky top-0 border-b border-gray-100 dark:border-gray-600 bg-white dark:bg-gray-700 p-2">

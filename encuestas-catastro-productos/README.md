@@ -62,20 +62,20 @@ Los scripts SQL mencionados se mantienen solo localmente y están excluidos de G
   Si queda vacía después de normalizar se guarda como `null`.
   La validación comprueba el formato, no la existencia de la patente.
   Se permiten varias encuestas con la misma patente.
-- Región se carga del catálogo `public.regiones`; comuna se filtra del catálogo
-  `public.comunas`. Metropolitana queda seleccionada por defecto, también al
-  guardar una encuesta y comenzar la siguiente. Ambos campos
-  permiten buscar; los desplegables muestran hasta 15 opciones y permiten
-  desplazarse por las demás. Comuna solo se habilita cuando el nombre de la
-  región contiene “Metropolitana”; al cambiar de región se limpia la comuna.
-  Ambos campos son opcionales y se guardan como identificadores de sus tablas.
+- El selector de Región solo ofrece `Región Metropolitana` y `Otra Región`.
+  Región Metropolitana queda seleccionada por defecto, también al
+  guardar una encuesta y comenzar la siguiente. Región Metropolitana requiere
+  comuna, patente y producto; si falta uno se muestra un mensaje rojo junto al
+  campo y no se envía la encuesta. Comuna solo se habilita para Metropolitana
+  y se guarda como identificador de su tabla. Al seleccionar Otra Región se
+  guardan región y comuna como `null`.
 - El orden del selector de regiones respeta `public.regiones.orden`.
 - La base valida que una comuna pertenezca a la región y solo acepta comunas
   cuando la región asociada se llama Metropolitana.
 - El formulario carga los catálogos mediante `catastro_productos_catalogos()`,
   una función definida por el SQL inicial. No expone permiso de lectura anónima
   directa a las tablas de respuestas.
-- Todos los campos son opcionales; se permiten encuestas vacías.
+- Fuera de Región Metropolitana los campos siguen siendo opcionales.
 - La migración conserva las encuestas anteriores sin inventar patentes. Usa
   una restricción `NOT VALID`: las inserciones nuevas y las filas que se
   actualicen deben tener una patente válida o `null`, pero los registros
