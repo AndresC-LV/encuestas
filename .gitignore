@@ -24,4 +24,5 @@ dist-ssr
 *.sw?
 .env
 *.sql
+!encuestas-entrega-calendarios-2027/supabase/*.sql
 
