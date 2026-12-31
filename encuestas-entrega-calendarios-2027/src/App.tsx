@@ -68,7 +68,11 @@ export default function App() {
     <div className="flex min-h-screen flex-col bg-gray-50 dark:bg-gray-900">
       <header className="shadow-lg text-gray-800 dark:text-white">
         <div className="mx-auto flex min-h-14 max-w-7xl items-center justify-between gap-3 px-4">
-          <strong className="text-lg font-bold tracking-wide text-green-700 dark:text-green-300">Lo Valledor</strong>
+          <span className="flex items-center gap-2 font-bold">
+          <span className="logo-texto">
+            <img src="/LV_LogoMesa_header.png" alt="" className="h-8 w-auto max-w-40 object-contain" />
+          </span>
+        </span>
           <div className="flex items-center gap-3">
             <span className="hidden text-sm font-medium sm:inline">Entrega de calendarios 2027</span>
             <button type="button" onClick={toggleModo}
